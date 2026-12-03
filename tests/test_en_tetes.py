@@ -9,7 +9,8 @@ import pytest
 
 EN_TETES_ATTENDUS = {
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    # form-action n'hérite pas de default-src (alerte ZAP 10055) : il doit être défini.
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; form-action 'none'",
     "Cache-Control": "no-store",
     "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
     "Cross-Origin-Resource-Policy": "same-origin",
