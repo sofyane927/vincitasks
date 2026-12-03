@@ -15,17 +15,22 @@ concurrency:
 jobs:
   zap:
     name: DAST (OWASP ZAP)
-    # Uniquement si le CD a réussi (ou en lancement manuel).
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Uniquement si le CD a réussi sur un push du dépôt lui-même (jamais une PR externe),
+    # ou en lancement manuel.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
+      # Code de la branche par défaut uniquement (pas de "ref" venant de l'événement déclencheur),
+      # pour ne jamais exécuter de code non fiable avec le contexte du dépôt.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Analyse exactement le commit que le CD vient de déployer.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
       - name: Construire l'image
