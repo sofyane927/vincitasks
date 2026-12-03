@@ -20,6 +20,7 @@ jobs:
   secrets:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -37,6 +38,7 @@ jobs:
   sast:
     name: SAST (Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     container:
       image: semgrep/semgrep:1.184.0
     permissions:
@@ -59,6 +61,7 @@ jobs:
   bandit:
     name: SAST (Bandit)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -77,6 +80,7 @@ jobs:
   sca:
     name: SCA (pip-audit, Trivy)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -104,14 +108,28 @@ jobs:
   image:
     name: Image (Trivy, SBOM)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Construire l'image
-        run: docker build --build-arg APP_VERSION=analyse -t vincitasks:analyse .
+      - name: Installer Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Construire l'image (cache des couches)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          load: true # image disponible localement pour Trivy, sans publication
+          tags: vincitasks:analyse
+          build-args: |
+            APP_VERSION=analyse
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # L'analyse hebdomadaire reconstruit sans cache, pour récupérer les derniers
+          # correctifs Debian même si l'image de base n'a pas changé.
+          no-cache: ${{ github.event_name == 'schedule' }}
       - name: Analyse de l'image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
