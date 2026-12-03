@@ -20,6 +20,7 @@ jobs:
   secrets:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -37,6 +38,7 @@ jobs:
   sast:
     name: SAST (Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     container:
       image: semgrep/semgrep:1.184.0
     permissions:
@@ -59,6 +61,7 @@ jobs:
   bandit:
     name: SAST (Bandit)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -77,6 +80,7 @@ jobs:
   sca:
     name: SCA (pip-audit, Trivy)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -104,12 +108,16 @@ jobs:
   image:
     name: Image (Trivy, SBOM)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # Construction sans cache : mesuré au TP 4, le cache des couches (Buildx + type=gha)
+      # rendait ce job plus lent (56 s contre 31 à 36 s) pour une image aussi petite.
+      # Sans cache, chaque analyse intègre aussi les derniers correctifs Debian.
       - name: Construire l'image
         run: docker build --build-arg APP_VERSION=analyse -t vincitasks:analyse .
       - name: Analyse de l'image (Trivy)
