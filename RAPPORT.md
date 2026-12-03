@@ -711,6 +711,7 @@ Principe de décision, aligné sur la PSSI : sévérité **moyenne ou plus** →
 |---|---|---|---|---|
 | 10021 | X-Content-Type-Options Header Missing | Faible | **FAIL** | Sans `nosniff`, un navigateur peut interpréter une réponse comme un autre type de contenu (attaque par « sniffing » MIME). Correction triviale et sans effet de bord : aucune raison de la laisser passer (R9) |
 | 10038 | Content Security Policy (CSP) Header Not Set | **Moyen** | **FAIL** (au lieu de WARN) | Sévérité moyenne : bloquante selon le principe de R4, appliqué ici aux tests dynamiques (R9). Pour une API JSON, `default-src 'none'` est sans effet de bord |
+| 10055 | CSP: Failure to Define Directive with No Fallback (apparue au second scan) | **Moyen** | **FAIL** | Certaines directives, comme `form-action`, n'héritent pas de `default-src`. Sévérité moyenne : bloquante, par cohérence avec la règle appliquée à 10038 |
 | 10063 | Permissions Policy Header Not Set | Faible | WARN | Risque faible pour une API JSON (aucune fonctionnalité du navigateur utilisée). Signalé sans bloquer ; corrigé tout de même |
 | 90004 | Insufficient Site Isolation Against Spectre Vulnerability | Faible | WARN | Risque faible : isolation entre origines. Signalé sans bloquer ; corrigé avec `Cross-Origin-Resource-Policy` |
 | 10049 | Storable and Cacheable Content | Information | IGNORE | Informatif. Les réponses contenant des données, `Cache-Control: no-store` est tout de même appliqué |
@@ -723,7 +724,7 @@ En-têtes de sécurité ajoutés à **toutes** les réponses par une fonction `@
 | En-tête | Valeur | Alerte traitée |
 |---|---|---|
 | `X-Content-Type-Options` | `nosniff` | 10021 |
-| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'` | 10038 |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'; form-action 'none'` | 10038, 10055 |
 | `Cache-Control` | `no-store` | 10049 |
 | `Permissions-Policy` | `camera=(), geolocation=(), microphone=()` | 10063 |
 | `Cross-Origin-Resource-Policy` | `same-origin` | 90004 |
@@ -734,7 +735,9 @@ En-têtes de sécurité ajoutés à **toutes** les réponses par une fonction `@
 
 **Déclenchement automatique après le CD vérifié** : après la mise en production des en-têtes (PR #33, approuvée), le DAST s'est lancé seul (`workflow_run`) et a réussi avec le même résultat (`FAIL-NEW: 0`), rapport archivé (artefact `zap-rapport`, conservé jusqu'au 2027-03-03).
 
-Une nouvelle alerte apparaît, conséquence directe de la CSP : **10055 · CSP: Failure to Define Directive with No Fallback** (WARN). Certaines directives, comme `form-action`, n'héritent pas de `default-src`. Risque faible pour une API JSON sans formulaire : alerte conservée en WARN. Correction proposée : ajouter `form-action 'none'` à la CSP.
+Le second scan a fait apparaître une nouvelle alerte, conséquence directe de la CSP : **10055 · CSP: Failure to Define Directive with No Fallback**. Certaines directives, comme `form-action`, n'héritent pas de `default-src`. Elle a d'abord été laissée en WARN, à tort : ZAP la classe en risque **moyen**, donc **FAIL** selon notre propre règle de décision. L'incohérence a été repérée en relisant le rapport ZAP, puis corrigée (PR #35) avec la même méthode : test des en-têtes mis à jour d'abord (8 échecs), puis `form-action 'none'` ajouté à la CSP (8 succès), et règle 10055 passée en FAIL dans `zap-rules.tsv`.
+
+**Troisième scan : aucune alerte.** `FAIL-NEW: 0, WARN-NEW: 0, IGNORE: 1, PASS: 66`. Le rapport ZAP ne contient plus aucune alerte de risque élevé, moyen ou faible ; seule reste l'information « Non-Storable Content », conséquence attendue de `Cache-Control: no-store`.
 
 ### IAST pédagogique (étape 3)
 
@@ -874,7 +877,7 @@ Total: 1 (HIGH: 1, CRITICAL: 0)
 |---|---|---|
 | Fusion de la PR #32 bloquée alors que tous les checks étaient verts | Semgrep avait ouvert une conversation sur `dast.yml` (`workflow-run-target-code-checkout`), et la règle *Require conversation resolution* bloque la fusion | Correction du workflow (plus de récupération du code de l'événement), vérification locale avec Semgrep, puis fermeture automatique de la conversation |
 | Le cache Docker ralentissait le job d'analyse d'image | Image petite : le coût de Buildx et de l'export du cache dépasse le gain | Mesure avant et après, puis retrait de l'optimisation dans ce job |
-| Nouvelle alerte ZAP 10055 après l'ajout de la CSP | Certaines directives CSP (`form-action`) n'héritent pas de `default-src` | Alerte de risque faible, conservée en WARN ; correction proposée |
+| Nouvelle alerte ZAP 10055 après l'ajout de la CSP, d'abord laissée en WARN | `form-action` n'hérite pas de `default-src` ; erreur de classement de notre part (risque moyen) | Incohérence repérée à la relecture du rapport ZAP : règle passée en FAIL, CSP complétée, test mis à jour ; troisième scan sans aucune alerte |
 | Indicateurs DORA trompeurs (43 % d'échecs) | Le script compte les refus d'approbation comme des échecs de changement | Hypothèses critiquées ; `paths-ignore` évite désormais ces déploiements inutiles |
 
 ### Mise à jour de la matrice de conformité
